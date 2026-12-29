@@ -8,6 +8,8 @@
     const botonImportar = $('btn-procesar-excel-inventario');
     const botonCancelar = $('btn-cancelar-excel-inventario');
     const estado = $('estado-importar-excel-inventario');
+    const opcionesUnidad = $('opciones-unidad-excel-inventario');
+    const avisoUnidad = $('aviso-unidad-excel-inventario');
 
     if (!modal || !archivo || !botonImportar) return;
 
@@ -39,11 +41,49 @@
             : '<i class="fa-solid fa-file-import" aria-hidden="true"></i><span>Importar</span>';
     }
 
+    function obtenerUnidadFuente() {
+        return modal.querySelector('input[name="unidad-fuente-excel-inventario"]:checked')?.value || 'empaques';
+    }
+
+    function actualizarAvisoUnidad() {
+        avisoUnidad?.classList.toggle('hidden', obtenerUnidadFuente() !== 'unidades');
+    }
+
+    function resetearUnidadFuente() {
+        const opcionEmpaques = modal.querySelector('input[name="unidad-fuente-excel-inventario"][value="empaques"]');
+        if (opcionEmpaques) opcionEmpaques.checked = true;
+        opcionesUnidad?.classList.add('hidden');
+        actualizarAvisoUnidad();
+    }
+
+    function convertirProductosAEmpaques(productos) {
+        const sinPreValido = productos.filter(producto => {
+            const pre = Number(producto.pre);
+            return !Number.isInteger(pre) || pre <= 0;
+        });
+
+        if (sinPreValido.length) {
+            const codigos = sinPreValido.slice(0, 5).map(producto => producto.codigo).join(', ');
+            const restantes = sinPreValido.length > 5 ? ' y otros' : '';
+            throw new Error(
+                'No se pueden convertir las unidades a empaques porque falta un PRE válido en el catálogo para: ' +
+                codigos + restantes + '. Cambia a Emp. o completa el PRE de esos productos.'
+            );
+        }
+
+        return productos.map(producto => ({
+            ...producto,
+            // Solo se contabilizan empaques completos, igual que en Análisis de Pedido.
+            cantidad: Math.floor(Number(producto.cantidad) / Number(producto.pre))
+        }));
+    }
+
     function abrirModal() {
         if (procesando) return;
         archivo.value = '';
         estado.textContent = '';
         estado.classList.add('hidden');
+        resetearUnidadFuente();
         actualizarControles(false);
         if (!modal.open) modal.showModal();
         archivo.focus();
@@ -160,27 +200,41 @@
                 throw new Error(resultado.error || 'No se pudo procesar el archivo.');
             }
 
-            const resumen = agregarProductosAInventario(resultado.productos || []);
+            const productos = resultado.productos || [];
+            const productosPreparados = obtenerUnidadFuente() === 'unidades'
+                ? convertirProductosAEmpaques(productos)
+                : productos;
+            const resumen = agregarProductosAInventario(productosPreparados);
             const noEncontrados = Number(resultado.productos_no_encontrados || 0);
             const duplicadosArchivo = Number(resultado.filas_duplicadas_agrupadas || 0);
-            const mensajes = [
-                resumen.agregados + ' producto(s) agregado(s) al inventario.',
+
+            const detalles = [
                 resumen.duplicados
-                    ? resumen.duplicados + ' código(s) ya existente(s) fueron omitidos.'
+                    ? resumen.duplicados + ' código(s) ya existente(s) omitido(s).'
                     : '',
                 duplicadosArchivo
-                    ? duplicadosArchivo + ' fila(s) repetidas del archivo se agruparon por código.'
+                    ? duplicadosArchivo + ' fila(s) repetidas agrupadas por código.'
                     : '',
                 noEncontrados
-                    ? noEncontrados + ' producto(s) muestran PRODUCTO NO ENCONTRADO.'
+                    ? noEncontrados + ' producto(s) sin coincidencia en el catálogo.'
                     : ''
             ].filter(Boolean);
 
-            mostrarEstado(
-                mensajes.join(' '),
-                noEncontrados || resumen.duplicados ? 'info' : 'success'
-            );
+            const mensaje = 'Importación completada: ' + resumen.agregados +
+                ' producto(s) agregado(s).' +
+                (detalles.length ? ' ' + detalles.join(' ') : '');
+
             archivo.value = '';
+            actualizarControles(false);
+            cerrarModal();
+
+            if (typeof window.mostrarNotificacionInventario === 'function') {
+                window.mostrarNotificacionInventario(mensaje, 'success');
+            } else if (typeof window.mostrarNotificacion === 'function') {
+                window.mostrarNotificacion({ tipo: 'success', mensaje });
+            } else {
+                alert(mensaje);
+            }
         } catch (error) {
             console.error('Error al importar Excel al inventario:', error);
             mostrarEstado(error.message || 'No se pudo importar el archivo.', 'error');
@@ -204,11 +258,17 @@
     archivo.addEventListener('change', () => {
         const seleccionado = archivo.files?.[0];
         botonImportar.disabled = !seleccionado || procesando;
+        opcionesUnidad?.classList.toggle('hidden', !seleccionado);
         if (seleccionado) {
             mostrarEstado('Archivo seleccionado: ' + seleccionado.name);
         } else {
             estado.classList.add('hidden');
         }
+        actualizarAvisoUnidad();
+    });
+
+    modal.querySelectorAll('input[name="unidad-fuente-excel-inventario"]').forEach(opcion => {
+        opcion.addEventListener('change', actualizarAvisoUnidad);
     });
 
     botonImportar.addEventListener('click', importarArchivo);
