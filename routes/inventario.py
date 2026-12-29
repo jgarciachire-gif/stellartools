@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 import re
 import io
 import zipfile
+import math
 import unicodedata
 import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation
@@ -2800,13 +2801,26 @@ def _convertir_cantidad_excel_inventario(valor, numero_fila):
             "finito mayor o igual a cero."
         )
 
-    if cantidad != cantidad.quantize(Decimal("0.001")):
+    try:
+        cantidad_float = float(cantidad)
+        cantidad_redondeada = cantidad.quantize(Decimal("0.001"))
+    except (InvalidOperation, OverflowError, ValueError):
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} está fuera del rango permitido."
+        )
+
+    if not math.isfinite(cantidad_float):
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} está fuera del rango permitido."
+        )
+
+    if cantidad != cantidad_redondeada:
         raise ValueError(
             f"La cantidad de la fila {numero_fila} admite como máximo "
             "3 decimales."
         )
 
-    return float(cantidad)
+    return cantidad_float
 
 
 def _extraer_valor_celda_xml_inventario(celda):
