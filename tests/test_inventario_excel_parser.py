@@ -75,7 +75,7 @@ class InventarioExcelParserTests(unittest.TestCase):
 
     def test_xml_spreadsheetml_respeta_el_orden_real_de_las_columnas(self):
         leer = self.helpers["_leer_filas_xml_inventario"]
-        contenido = b"""<?xml version="1.0"?>
+        contenido = """<?xml version="1.0"?>
         <Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
           <Worksheet><Table>
             <Row>
@@ -87,7 +87,7 @@ class InventarioExcelParserTests(unittest.TestCase):
               <Cell><Data ss:Type="String">001245</Data></Cell>
             </Row>
           </Table></Worksheet>
-        </Workbook>"""
+        </Workbook>""".encode("utf-8")
         filas = leer(contenido)
         self.assertEqual(filas[0]["cantidad"], "12")
         self.assertEqual(filas[0]["CÓDIGO"], "001245")
