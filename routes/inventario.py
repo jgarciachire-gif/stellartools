@@ -2774,10 +2774,9 @@ def _normalizar_codigo_excel_inventario(valor):
 
 
 def _convertir_cantidad_excel_inventario(valor, numero_fila):
+    # Si la columna no existe o la celda está vacía, el producto entra con cantidad cero.
     if valor is None or str(valor).strip() == "":
-        raise ValueError(
-            f"La fila {numero_fila} no contiene una cantidad."
-        )
+        return 0.0
 
     texto = str(valor).strip().replace("\u00a0", "").replace(" ", "")
     if "," in texto and "." in texto:
@@ -3103,20 +3102,12 @@ async def importar_excel_inventario(
             if normalizado in {"codigo", "cantidad"}:
                 columnas.setdefault(normalizado, encabezado)
 
-        if "codigo" not in columnas or "cantidad" not in columnas:
-            faltantes = [
-                nombre_columna for nombre_columna in ("codigo", "cantidad")
-                if nombre_columna not in columnas
-            ]
+        if "codigo" not in columnas:
             return JSONResponse(
                 status_code=422,
                 content={
                     "ok": False,
-                    "error": (
-                        "No se encontraron los encabezados obligatorios: "
-                        + ", ".join(faltantes)
-                        + ". Usa las columnas codigo y cantidad."
-                    )
+                    "error": "No se encontró el encabezado obligatorio codigo."
                 }
             )
 
@@ -3143,7 +3134,8 @@ async def importar_excel_inventario(
             codigo = _normalizar_codigo_excel_inventario(
                 fila.get(columnas["codigo"])
             )
-            valor_cantidad = fila.get(columnas["cantidad"])
+            # La cantidad es opcional: si falta la columna, se asigna cero.
+            valor_cantidad = fila.get(columnas["cantidad"]) if "cantidad" in columnas else None
 
             if not codigo and (valor_cantidad is None or str(valor_cantidad).strip() == ""):
                 continue
@@ -3167,7 +3159,7 @@ async def importar_excel_inventario(
         if not cantidades_por_codigo:
             return JSONResponse(
                 status_code=400,
-                content={"ok": False, "error": "No se encontraron filas con códigos y cantidades."}
+                content={"ok": False, "error": "No se encontraron filas con códigos."}
             )
 
         for codigo, cantidad_total in cantidades_por_codigo.items():
