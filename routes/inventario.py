@@ -2743,6 +2743,18 @@ def _normalizar_encabezado_excel_inventario(valor):
     return re.sub(r"[^a-z0-9]", "", texto.lower().replace("\ufeff", ""))
 
 
+def _validar_encabezados_excel_inventario(encabezados):
+    normalizados = [
+        _normalizar_encabezado_excel_inventario(valor)
+        for valor in encabezados
+    ]
+    for columna in ("codigo", "cantidad"):
+        if normalizados.count(columna) > 1:
+            raise ValueError(
+                f"El archivo contiene más de una columna {columna}."
+            )
+
+
 def _normalizar_codigo_excel_inventario(valor):
     if valor is None:
         return ""
@@ -2863,6 +2875,7 @@ def _leer_filas_xml_inventario(contenido):
 
     if filas_matriz:
         encabezados = filas_matriz[0]
+        _validar_encabezados_excel_inventario(encabezados)
         return [
             dict(zip(encabezados, valores))
             for valores in filas_matriz[1:]
@@ -2925,6 +2938,8 @@ def _leer_filas_archivo_inventario(nombre, contenido):
         raise ValueError(
             "Falta el componente necesario para leer este formato de Excel."
         ) from error
+    except ValueError:
+        raise
     except Exception as error:
         raise ValueError(
             "No se pudo leer el archivo. Verifica que no esté dañado o protegido."
@@ -2934,6 +2949,7 @@ def _leer_filas_archivo_inventario(nombre, contenido):
         raise ValueError("El archivo no contiene filas.")
 
     encabezados = [str(valor or "").strip() for valor in matriz[0]]
+    _validar_encabezados_excel_inventario(encabezados)
     return [
         dict(zip(encabezados, fila))
         for fila in matriz[1:]
