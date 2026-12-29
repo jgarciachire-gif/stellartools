@@ -2756,6 +2756,24 @@ def _validar_encabezados_excel_inventario(encabezados):
             )
 
 
+def _ubicar_encabezados_excel_inventario(matriz):
+    # Buscar la primera fila que contenga el encabezado obligatorio codigo.
+    for indice, fila in enumerate(matriz):
+        encabezados = [str(valor or "").strip() for valor in fila]
+        normalizados = [
+            _normalizar_encabezado_excel_inventario(valor)
+            for valor in encabezados
+        ]
+        if "codigo" in normalizados:
+            _validar_encabezados_excel_inventario(encabezados)
+            return indice, encabezados
+
+    raise ValueError(
+        "No se encontró el encabezado obligatorio codigo. "
+        "Verifica que el archivo incluya una columna Código."
+    )
+
+
 def _normalizar_codigo_excel_inventario(valor):
     if valor is None:
         return ""
@@ -2896,15 +2914,24 @@ def _leer_filas_xml_inventario(contenido):
             filas_registro.append(registro)
 
     if filas_matriz:
-        encabezados = filas_matriz[0]
-        _validar_encabezados_excel_inventario(encabezados)
+        indice_encabezados, encabezados = _ubicar_encabezados_excel_inventario(
+            filas_matriz
+        )
         return [
             dict(zip(encabezados, valores))
-            for valores in filas_matriz[1:]
+            for valores in filas_matriz[indice_encabezados + 1:]
             if any(str(valor or "").strip() for valor in valores)
         ]
 
     if filas_registro:
+        if not any(
+            _normalizar_encabezado_excel_inventario(clave) == "codigo"
+            for clave in filas_registro[0]
+        ):
+            raise ValueError(
+                "No se encontró el encabezado obligatorio codigo. "
+                "Verifica que el archivo incluya una columna Código."
+            )
         return filas_registro
 
     raise ValueError(
@@ -2975,11 +3002,12 @@ def _leer_filas_archivo_inventario(nombre, contenido):
     if not matriz:
         raise ValueError("El archivo no contiene filas.")
 
-    encabezados = [str(valor or "").strip() for valor in matriz[0]]
-    _validar_encabezados_excel_inventario(encabezados)
+    indice_encabezados, encabezados = _ubicar_encabezados_excel_inventario(
+        matriz
+    )
     return [
         dict(zip(encabezados, fila))
-        for fila in matriz[1:]
+        for fila in matriz[indice_encabezados + 1:]
         if any(str(valor or "").strip() for valor in fila)
     ]
 
