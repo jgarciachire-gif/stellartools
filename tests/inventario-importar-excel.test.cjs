@@ -62,3 +62,9 @@ test('al completar la importación cierra el modal y notifica la cantidad agrega
     assert.match(script, /cerrarModal\(\);\s*\n\s*if \(typeof window\.mostrarNotificacionInventario/);
     assert.match(script, /Importación completada: ' \+ resumen\.agregados/);
 });
+
+test('el modal no repite el nombre del archivo y aclara la unidad seleccionada', () => {
+    assert.match(template, /id="aviso-empaques-excel-inventario"[^>]*>\s*Todas las cantidades se consideran empaques\./);
+    assert.match(script, /avisoEmpaques\?\.classList\.toggle\('hidden', usaUnidades\)/);
+    assert.doesNotMatch(script, /mostrarEstado\('Archivo seleccionado: '/);
+});
