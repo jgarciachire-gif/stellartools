@@ -3190,7 +3190,7 @@ async def importar_excel_inventario(
             respuesta_catalogo = await (
                 config.supabase_async
                 .table("productos")
-                .select("codigo_st, descripcion")
+                .select("codigo_st, descripcion, unidad_manejo")
                 .in_("codigo_st", lote)
                 .execute()
             )
@@ -3198,16 +3198,18 @@ async def importar_excel_inventario(
                 codigo_catalogo = _normalizar_codigo_excel_inventario(
                     producto.get("codigo_st")
                 )
-                catalogo[codigo_catalogo] = str(
-                    producto.get("descripcion") or ""
-                ).strip()
+                catalogo[codigo_catalogo] = {
+                    "descripcion": str(producto.get("descripcion") or "").strip(),
+                    "pre": producto.get("unidad_manejo")
+                }
 
         productos = [
             {
                 "codigo": codigo,
                 "cantidad": float(cantidad),
-                "descripcion": catalogo.get(codigo) or "PRODUCTO NO ENCONTRADO",
-                "encontrado": bool(catalogo.get(codigo))
+                "descripcion": (catalogo.get(codigo) or {}).get("descripcion") or "PRODUCTO NO ENCONTRADO",
+                "pre": (catalogo.get(codigo) or {}).get("pre"),
+                "encontrado": bool((catalogo.get(codigo) or {}).get("descripcion"))
             }
             for codigo, cantidad in cantidades_por_codigo.items()
         ]
