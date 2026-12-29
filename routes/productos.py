@@ -1,5 +1,6 @@
 import io  # Manejo de IO en memoria
 import re  # Expresiones regulares
+import unicodedata  # Normalización de encabezados con acentos
 import urllib.parse  # Formateo de URL
 import asyncio  # Manejo de concurrencia y reintentos asíncronos
 from typing import List, Optional  # Tipado
@@ -212,6 +213,55 @@ async def eliminar_producto(
     return RedirectResponse(url="/productos", status_code=303)
 
 
+def normalizar_encabezado_producto(columna):
+    """Convierte encabezados equivalentes a una clave canónica."""
+    texto = str(columna).replace("\ufeff", "").strip()
+    texto = unicodedata.normalize("NFD", texto)
+    texto = "".join(
+        caracter for caracter in texto
+        if unicodedata.category(caracter) != "Mn"
+    )
+    return re.sub(r"[^a-z0-9]", "", texto.casefold())
+
+
+def normalizar_columnas_producto(columnas):
+    """Admite encabezados de Django y conserva los nombres históricos."""
+    alias = {
+        "codigo": "CodigoDelProducto",
+        "codigodelproducto": "CodigoDelProducto",
+        "codigoean": "CodigoEAN",
+        "descripcion": "Descripcion",
+        "um": "UnidadManejo",
+        "unidadmanejo": "UnidadManejo",
+        "costoactual": "CostoActual",
+        "departamento": "Departamento",
+        "grupo": "Grupo",
+        "subgrupo": "SubGrupo",
+        "proveedor": "Proveedor",
+        "marca": "Marca",
+    }
+
+    normalizadas = []
+    encabezados_canonicos = {}
+
+    for columna in columnas:
+        original = str(columna).replace("\ufeff", "").strip()
+        clave = normalizar_encabezado_producto(original)
+        canonica = alias.get(clave, original)
+
+        if canonica in encabezados_canonicos:
+            anterior = encabezados_canonicos[canonica]
+            return None, (
+                f"El archivo contiene encabezados duplicados "
+                f"para '{canonica}': '{anterior}' y '{original}'."
+            )
+
+        encabezados_canonicos[canonica] = original
+        normalizadas.append(canonica)
+
+    return normalizadas, ""
+
+
 def validar_columnas_producto(columnas):
     requeridas = {
         "CodigoDelProducto",
@@ -226,11 +276,7 @@ def validar_columnas_producto(columnas):
         "Marca"
     }
 
-    disponibles = {
-        str(col).replace("\ufeff", "").strip()
-        for col in columnas
-    }
-
+    disponibles = set(columnas)
     faltantes = sorted(requeridas - disponibles)
 
     if faltantes:
@@ -377,13 +423,20 @@ async def cargar_lista_productos(
                 keep_default_na=False
             )
 
-        # Normalizar encabezados SIEMPRE, independientemente
-        # de la codificación utilizada.
-        df.columns = [
-            str(col).replace("\ufeff", "").strip()
-            for col in df.columns
-        ]
+        # Convertir encabezados de Django y formatos anteriores.
+        columnas_normalizadas, error_encabezados = (
+            normalizar_columnas_producto(df.columns)
+        )
 
+        if error_encabezados:
+            return script_alerta_modal(
+                "error",
+                "Encabezados duplicados",
+                error_encabezados,
+                "/productos"
+            )
+
+        df.columns = columnas_normalizadas
         columnas_validas, mensaje_columnas = validar_columnas_producto(
             df.columns
         )
@@ -418,12 +471,20 @@ async def cargar_lista_productos(
             keep_default_na=False
         )
 
-        # Normalizar encabezados.
-        df.columns = [
-            str(col).replace("\ufeff", "").strip()
-            for col in df.columns
-        ]
+        # Convertir encabezados de Django y formatos anteriores.
+        columnas_normalizadas, error_encabezados = (
+            normalizar_columnas_producto(df.columns)
+        )
 
+        if error_encabezados:
+            return script_alerta_modal(
+                "error",
+                "Encabezados duplicados",
+                error_encabezados,
+                "/productos"
+            )
+
+        df.columns = columnas_normalizadas
         columnas_validas, mensaje_columnas = validar_columnas_producto(
             df.columns
         )
