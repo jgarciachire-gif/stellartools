@@ -3161,6 +3161,18 @@ async def importar_excel_inventario(
                 content={"ok": False, "error": "No se encontraron filas con códigos y cantidades."}
             )
 
+        for codigo, cantidad_total in cantidades_por_codigo.items():
+            try:
+                cantidad_total_float = float(cantidad_total)
+            except (OverflowError, ValueError):
+                raise ValueError(
+                    f"La cantidad acumulada del código {codigo} está fuera del rango permitido."
+                )
+            if not math.isfinite(cantidad_total_float):
+                raise ValueError(
+                    f"La cantidad acumulada del código {codigo} está fuera del rango permitido."
+                )
+
         codigos = list(cantidades_por_codigo.keys())
         catalogo = {}
 
