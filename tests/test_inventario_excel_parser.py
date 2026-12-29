@@ -73,6 +73,11 @@ class InventarioExcelParserTests(unittest.TestCase):
         self.assertEqual(convertir("12,375", 2), 12.375)
         self.assertEqual(convertir(8, 3), 8.0)
 
+    def test_cantidad_vacia_o_ausente_se_interpreta_como_cero(self):
+        convertir = self.helpers["_convertir_cantidad_excel_inventario"]
+        self.assertEqual(convertir("", 2), 0.0)
+        self.assertEqual(convertir(None, 3), 0.0)
+
     def test_rechaza_cantidades_negativas_o_con_mas_de_tres_decimales(self):
         convertir = self.helpers["_convertir_cantidad_excel_inventario"]
         with self.assertRaises(ValueError):
@@ -115,6 +120,21 @@ class InventarioExcelParserTests(unittest.TestCase):
         filas = leer("inventario.xlsx", archivo.getvalue())
         self.assertEqual(filas[0]["Cantidad"], 9)
         self.assertEqual(filas[0]["CÓDIGO"], "001247")
+
+    def test_xlsx_acepta_archivo_con_solo_columna_codigo(self):
+        from openpyxl import Workbook
+
+        libro = Workbook()
+        hoja = libro.active
+        hoja.append(["Código"])
+        hoja.append(["001248"])
+        archivo = io.BytesIO()
+        libro.save(archivo)
+
+        leer = self.helpers["_leer_filas_archivo_inventario"]
+        filas = leer("inventario.xlsx", archivo.getvalue())
+        self.assertEqual(filas[0]["Código"], "001248")
+        self.assertNotIn("Cantidad", filas[0])
 
     def test_xml_con_registros_producto_usa_los_nombres_de_sus_campos(self):
         leer = self.helpers["_leer_filas_xml_inventario"]
