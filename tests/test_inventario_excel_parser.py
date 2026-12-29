@@ -19,6 +19,7 @@ def cargar_helpers():
         "_normalizar_encabezado_excel_inventario",
         "_normalizar_codigo_excel_inventario",
         "_validar_encabezados_excel_inventario",
+        "_ubicar_encabezados_excel_inventario",
         "_convertir_cantidad_excel_inventario",
         "_extraer_valor_celda_xml_inventario",
         "_leer_filas_xml_inventario",
@@ -135,6 +136,38 @@ class InventarioExcelParserTests(unittest.TestCase):
         filas = leer("inventario.xlsx", archivo.getvalue())
         self.assertEqual(filas[0]["Código"], "001248")
         self.assertNotIn("Cantidad", filas[0])
+
+    def test_xlsx_localiza_encabezados_en_tercera_fila(self):
+        from openpyxl import Workbook
+
+        libro = Workbook()
+        hoja = libro.active
+        hoja.append(["Reporte de inventario"])
+        hoja.append(["Generado por sistema", None])
+        hoja.append(["Código", "Cantidad"])
+        hoja.append(["001249", 5])
+        archivo = io.BytesIO()
+        libro.save(archivo)
+
+        leer = self.helpers["_leer_filas_archivo_inventario"]
+        filas = leer("inventario.xlsx", archivo.getvalue())
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]["Código"], "001249")
+        self.assertEqual(filas[0]["Cantidad"], 5)
+
+    def test_xlsx_sin_encabezado_codigo_muestra_error_claro(self):
+        from openpyxl import Workbook
+
+        libro = Workbook()
+        hoja = libro.active
+        hoja.append(["Reporte"])
+        hoja.append(["Inventario general"])
+        archivo = io.BytesIO()
+        libro.save(archivo)
+
+        leer = self.helpers["_leer_filas_archivo_inventario"]
+        with self.assertRaisesRegex(ValueError, "No se encontró el encabezado obligatorio codigo"):
+            leer("inventario.xlsx", archivo.getvalue())
 
     def test_xml_con_registros_producto_usa_los_nombres_de_sus_campos(self):
         leer = self.helpers["_leer_filas_xml_inventario"]
