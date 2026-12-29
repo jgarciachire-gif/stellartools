@@ -59,6 +59,30 @@ class ImportacionProductosTests(unittest.TestCase):
         self.assertIsNone(producto["unidad_manejo"])
         self.db.table.assert_not_called()
 
+    def test_csv_exportado_desde_django_ignora_proveedor_alterno(self):
+        contenido = (
+            "Código;Código EAN;Descripción;UM;CostoActual;Marca;"
+            "Departamento;Grupo;Subgrupo;Proveedor;Proveedor Alterno\n"
+            "000001;789123;HARINA DEL CAMPO PRECOCIDA;1;0,86;"
+            "DEL CAMPO;MARKET;HARINAS;HARINA DE MAIZ;;Proveedor secundario\n"
+        ).encode("utf-8-sig")
+
+        respuesta = self.importar(contenido)
+        self.assertEqual(respuesta.status_code, 200)
+        producto = self.producto_enviado()
+
+        self.assertEqual(producto["codigo_st"], "000001")
+        self.assertEqual(producto["codigo_ean"], "789123")
+        self.assertEqual(producto["descripcion"], "HARINA DEL CAMPO PRECOCIDA")
+        self.assertEqual(producto["unidad_manejo"], 1)
+        self.assertEqual(producto["precio_nuevo"], 0.86)
+        self.assertEqual(producto["marca"], "DEL CAMPO")
+        self.assertEqual(producto["departamento"], "MARKET")
+        self.assertEqual(producto["grupo"], "HARINAS")
+        self.assertEqual(producto["subgrupo"], "HARINA DE MAIZ")
+        self.assertIsNone(producto["proveedor_id"])
+        self.db.table.assert_not_called()
+
     def test_xlsx_y_xml_parciales(self):
         libro = Workbook()
         libro.active.append(["UM", "CodigoDelProducto"])
