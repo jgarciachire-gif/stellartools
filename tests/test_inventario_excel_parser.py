@@ -1,6 +1,8 @@
 """Pruebas unitarias para la lectura y normalización de inventarios Excel."""
 
 import ast
+import io
+import zipfile
 import re
 import unicodedata
 import unittest
@@ -19,6 +21,7 @@ def cargar_helpers():
         "_convertir_cantidad_excel_inventario",
         "_extraer_valor_celda_xml_inventario",
         "_leer_filas_xml_inventario",
+        "_leer_filas_archivo_inventario",
     }
     funciones = [
         nodo for nodo in arbol.body
@@ -29,6 +32,8 @@ def cargar_helpers():
         "re": re,
         "unicodedata": unicodedata,
         "ET": ET,
+        "io": io,
+        "zipfile": zipfile,
         "Decimal": Decimal,
         "InvalidOperation": InvalidOperation,
     }
@@ -92,6 +97,22 @@ class InventarioExcelParserTests(unittest.TestCase):
         self.assertEqual(filas[0]["cantidad"], "12")
         self.assertEqual(filas[0]["CÓDIGO"], "001245")
 
+
+
+    def test_xlsx_detecta_encabezados_con_columnas_invertidas(self):
+        from openpyxl import Workbook
+
+        libro = Workbook()
+        hoja = libro.active
+        hoja.append(["Cantidad", " CÓDIGO "])
+        hoja.append([9, "001247"])
+        archivo = io.BytesIO()
+        libro.save(archivo)
+
+        leer = self.helpers["_leer_filas_archivo_inventario"]
+        filas = leer("inventario.xlsx", archivo.getvalue())
+        self.assertEqual(filas[0]["Cantidad"], 9)
+        self.assertEqual(filas[0][" CÓDIGO "], "001247")
 
     def test_xml_con_registros_producto_usa_los_nombres_de_sus_campos(self):
         leer = self.helpers["_leer_filas_xml_inventario"]
