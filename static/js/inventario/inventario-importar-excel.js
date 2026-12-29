@@ -47,15 +47,13 @@
         estado.textContent = '';
         estado.classList.add('hidden');
         actualizarControles(false);
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
+        if (!modal.open) modal.showModal();
         archivo.focus();
     }
 
     function cerrarModal() {
         if (procesando) return;
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
+        if (modal.open) modal.close();
     }
 
     function agregarProductosAInventario(productos) {
@@ -218,13 +216,11 @@
     botonImportar.addEventListener('click', importarArchivo);
     botonCerrar.addEventListener('click', cerrarModal);
     botonCancelar.addEventListener('click', cerrarModal);
-    modal.addEventListener('click', event => {
-        if (event.target === modal) cerrarModal();
+    modal.addEventListener('cancel', event => {
+        event.preventDefault();
+        cerrarModal();
     });
 
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
-            cerrarModal();
-        }
-    });
+    // Permite cerrar desde el atributo onclick del diálogo, sin exponer estado interno.
+    window.cerrarModalImportarExcelInventario = cerrarModal;
 })();
