@@ -2843,7 +2843,16 @@ def _leer_filas_xml_inventario(contenido):
     filas_matriz = []
     filas_registro = []
 
-    for nodo in raiz.iter():
+    # En libros XML con varias hojas, leer solo la primera.
+    hoja_xml = next(
+        (
+            nodo for nodo in raiz.iter()
+            if nodo.tag.split("}")[-1].lower() == "worksheet"
+        ),
+        raiz
+    )
+
+    for nodo in hoja_xml.iter():
         nombre = nodo.tag.split("}")[-1].lower()
         if nombre not in {"row", "fila", "registro", "item", "producto", "product", "record"}:
             continue
