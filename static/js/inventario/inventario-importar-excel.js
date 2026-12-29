@@ -61,8 +61,10 @@
 
     function convertirProductosAEmpaques(productos) {
         const sinPreValido = productos.filter(producto => {
+            const cantidad = Number(producto.cantidad);
             const pre = Number(producto.pre);
-            return !Number.isInteger(pre) || pre <= 0;
+            // Una cantidad cero no necesita PRE para convertirse a cero empaques.
+            return cantidad > 0 && (!Number.isInteger(pre) || pre <= 0);
         });
 
         if (sinPreValido.length) {
@@ -74,11 +76,16 @@
             );
         }
 
-        return productos.map(producto => ({
-            ...producto,
-            // Solo se contabilizan empaques completos, igual que en Análisis de Pedido.
-            cantidad: Math.floor(Number(producto.cantidad) / Number(producto.pre))
-        }));
+        return productos.map(producto => {
+            const cantidad = Number(producto.cantidad);
+            return {
+                ...producto,
+                // Cero permanece en cero; las cantidades positivas se convierten a empaques completos.
+                cantidad: cantidad === 0
+                    ? 0
+                    : Math.floor(cantidad / Number(producto.pre))
+            };
+        });
     }
 
     function abrirModal() {
