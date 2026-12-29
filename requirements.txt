@@ -8,3 +8,5 @@ pdfplumber
 supabase
 itsdangerous
 python-dotenv
+openpyxl
+xlrd
