@@ -21,6 +21,7 @@ dependencies = [
     "python-multipart",
     "pandas",
     "openpyxl==3.1.5",
+    "xlrd",
     "pdfplumber",
     "supabase",
     "itsdangerous",

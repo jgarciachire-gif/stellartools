@@ -6619,4 +6619,12 @@
 
         window.recalcularTotalEmpaques =
             recalcularTotalEmpaques;
+
+        // API pública para reutilizar la tabla desde el importador Excel.
+        window.obtenerUbicacionInventarioActiva =
+            () => ubicacionInventarioActiva;
+        window.renderizarProductosMovil =
+            renderizarProductosMovil;
+        window.mostrarNotificacionInventario =
+            mostrarNotificacionInventario;
     

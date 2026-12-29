@@ -4,7 +4,9 @@ from fastapi import (
     Cookie,
     Form,
     HTTPException,
-    Query
+    Query,
+    UploadFile,
+    File
 )
 from fastapi.responses import (
     RedirectResponse,
@@ -15,6 +17,12 @@ import config
 from config import templates, obtener_usuario_actual
 from uuid import UUID, uuid4
 import re
+import io
+import zipfile
+import math
+import unicodedata
+import xml.etree.ElementTree as ET
+from decimal import Decimal, InvalidOperation
 
 
 router = APIRouter()
@@ -2719,5 +2727,518 @@ async def eliminar_inventarios_masivo(
                 "error": (
                     "No se pudieron eliminar los inventarios."
                 )
+            }
+        )
+
+# ============================================================
+# IMPORTAR PRODUCTOS DESDE EXCEL A UN INVENTARIO EN BORRADOR
+
+# ============================================================
+
+def _normalizar_encabezado_excel_inventario(valor):
+    texto = unicodedata.normalize("NFKD", str(valor or ""))
+    texto = "".join(
+        caracter for caracter in texto
+        if not unicodedata.combining(caracter)
+    )
+    return re.sub(r"[^a-z0-9]", "", texto.lower().replace("\ufeff", ""))
+
+
+def _validar_encabezados_excel_inventario(encabezados):
+    normalizados = [
+        _normalizar_encabezado_excel_inventario(valor)
+        for valor in encabezados
+    ]
+    for columna in ("codigo", "cantidad"):
+        if normalizados.count(columna) > 1:
+            raise ValueError(
+                f"El archivo contiene más de una columna {columna}."
+            )
+
+
+def _normalizar_codigo_excel_inventario(valor):
+    if valor is None:
+        return ""
+
+    texto = str(valor).strip()
+    if not texto:
+        return ""
+
+    # Las celdas numéricas pueden llegar como 12345.0.
+    # No convertir cadenas de dígitos: así se preservan ceros iniciales.
+    if re.fullmatch(r"\d+\.0+", texto):
+        texto = texto.split(".", 1)[0]
+
+    texto = texto.strip()
+    return texto.zfill(6) if texto.isdigit() else texto
+
+
+def _convertir_cantidad_excel_inventario(valor, numero_fila):
+    if valor is None or str(valor).strip() == "":
+        raise ValueError(
+            f"La fila {numero_fila} no contiene una cantidad."
+        )
+
+    texto = str(valor).strip().replace("\u00a0", "").replace(" ", "")
+    if "," in texto and "." in texto:
+        if texto.rfind(",") > texto.rfind("."):
+            texto = texto.replace(".", "").replace(",", ".")
+        else:
+            texto = texto.replace(",", "")
+    elif "," in texto:
+        texto = texto.replace(",", ".")
+
+    try:
+        cantidad = Decimal(texto)
+    except (InvalidOperation, ValueError):
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} no es numérica."
+        )
+
+    if not cantidad.is_finite() or cantidad < 0:
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} debe ser un número "
+            "finito mayor o igual a cero."
+        )
+
+    try:
+        cantidad_float = float(cantidad)
+        cantidad_redondeada = cantidad.quantize(Decimal("0.001"))
+    except (InvalidOperation, OverflowError, ValueError):
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} está fuera del rango permitido."
+        )
+
+    if not math.isfinite(cantidad_float):
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} está fuera del rango permitido."
+        )
+
+    if cantidad != cantidad_redondeada:
+        raise ValueError(
+            f"La cantidad de la fila {numero_fila} admite como máximo "
+            "3 decimales."
+        )
+
+    return cantidad_float
+
+
+def _extraer_valor_celda_xml_inventario(celda):
+    for hijo in list(celda):
+        if hijo.tag.split("}")[-1].lower() == "data":
+            return hijo.text or ""
+    return celda.text or ""
+
+
+def _leer_filas_xml_inventario(contenido):
+    # Bloquear declaraciones de entidades para evitar expansión XML maliciosa.
+    if b"<!DOCTYPE" in contenido.upper() or b"<!ENTITY" in contenido.upper():
+        raise ValueError("El XML contiene declaraciones no permitidas.")
+
+    try:
+        raiz = ET.fromstring(contenido)
+    except ET.ParseError as error:
+        raise ValueError("El archivo XML no tiene una estructura válida.") from error
+
+    filas_matriz = []
+    filas_registro = []
+
+    # En libros XML con varias hojas, leer solo la primera.
+    hoja_xml = next(
+        (
+            nodo for nodo in raiz.iter()
+            if nodo.tag.split("}")[-1].lower() == "worksheet"
+        ),
+        raiz
+    )
+
+    for nodo in hoja_xml.iter():
+        nombre = nodo.tag.split("}")[-1].lower()
+        if nombre not in {"row", "fila", "registro", "item", "producto", "product", "record"}:
+            continue
+
+        hijos = list(nodo)
+        if not hijos:
+            continue
+
+        celdas = [
+            hijo for hijo in hijos
+            if hijo.tag.split("}")[-1].lower() in {"cell", "celda"}
+        ]
+
+        if celdas:
+            valores = []
+            for celda in celdas:
+                indice = next(
+                    (
+                        valor for clave, valor in celda.attrib.items()
+                        if clave.split("}")[-1].lower() == "index"
+                    ),
+                    None
+                )
+                if indice:
+                    try:
+                        posicion = max(int(indice) - 1, 0)
+                        while len(valores) < posicion:
+                            valores.append("")
+                    except (TypeError, ValueError):
+                        pass
+                valores.append(_extraer_valor_celda_xml_inventario(celda))
+            filas_matriz.append(valores)
+            continue
+
+        # XML tabular convencional: cada fila contiene elementos codigo/cantidad.
+        registro = {
+            hijo.tag.split("}")[-1]: (hijo.text or "").strip()
+            for hijo in hijos
+            if len(list(hijo)) == 0
+        }
+        if registro:
+            filas_registro.append(registro)
+
+    if filas_matriz:
+        encabezados = filas_matriz[0]
+        _validar_encabezados_excel_inventario(encabezados)
+        return [
+            dict(zip(encabezados, valores))
+            for valores in filas_matriz[1:]
+            if any(str(valor or "").strip() for valor in valores)
+        ]
+
+    if filas_registro:
+        return filas_registro
+
+    raise ValueError(
+        "No se encontraron filas de datos en el archivo XML."
+    )
+
+
+def _leer_filas_archivo_inventario(nombre, contenido):
+    extension = nombre.rsplit(".", 1)[-1].lower()
+
+    if extension == "xml":
+        return _leer_filas_xml_inventario(contenido)
+
+    try:
+        if extension == "xlsx":
+            from openpyxl import load_workbook
+
+            with zipfile.ZipFile(io.BytesIO(contenido)) as contenedor:
+                archivos_zip = contenedor.infolist()
+                if len(archivos_zip) > 1000 or sum(item.file_size for item in archivos_zip) > 50 * 1024 * 1024:
+                    raise ValueError("El XLSX excede el tamaño interno permitido.")
+
+            libro = load_workbook(
+                io.BytesIO(contenido),
+                read_only=True,
+                data_only=True
+            )
+            hoja = libro.worksheets[0]
+            if hoja.max_row and hoja.max_row > 5001:
+                libro.close()
+                raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
+            if hoja.max_column and hoja.max_column > 100:
+                libro.close()
+                raise ValueError("El archivo contiene demasiadas columnas.")
+            matriz = list(hoja.iter_rows(values_only=True))
+            libro.close()
+
+        elif extension == "xls":
+            import xlrd
+
+            libro = xlrd.open_workbook(file_contents=contenido)
+            hoja = libro.sheet_by_index(0)
+            if hoja.nrows > 5001:
+                raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
+            if hoja.ncols > 100:
+                raise ValueError("El archivo contiene demasiadas columnas.")
+            matriz = [
+                hoja.row_values(indice)
+                for indice in range(hoja.nrows)
+            ]
+
+        else:
+            raise ValueError(
+                "Formato no admitido. Selecciona un archivo XML, XLS o XLSX."
+            )
+
+    except ImportError as error:
+        raise ValueError(
+            "Falta el componente necesario para leer este formato de Excel."
+        ) from error
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError(
+            "No se pudo leer el archivo. Verifica que no esté dañado o protegido."
+        ) from error
+
+    if not matriz:
+        raise ValueError("El archivo no contiene filas.")
+
+    encabezados = [str(valor or "").strip() for valor in matriz[0]]
+    _validar_encabezados_excel_inventario(encabezados)
+    return [
+        dict(zip(encabezados, fila))
+        for fila in matriz[1:]
+        if any(str(valor or "").strip() for valor in fila)
+    ]
+
+
+@router.post("/api/inventario/{inventario_id}/importar-excel")
+async def importar_excel_inventario(
+    request: Request,
+    inventario_id: int,
+    archivo: UploadFile = File(...),
+    access_token: str = Cookie(None),
+    refresh_token: str = Cookie(None)
+):
+    usuario = await obtener_usuario_actual(access_token, refresh_token)
+    if not usuario:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "error": "No autorizado."}
+        )
+
+    nombre = str(archivo.filename or "").strip()
+    extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else ""
+    if extension not in {"xml", "xls", "xlsx"}:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "ok": False,
+                "error": "Formato no admitido. Selecciona XML, XLS o XLSX."
+            }
+        )
+
+    contenido = await archivo.read(5 * 1024 * 1024 + 1)
+    await archivo.close()
+
+    if not contenido:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "El archivo está vacío."}
+        )
+    if len(contenido) > 5 * 1024 * 1024:
+        return JSONResponse(
+            status_code=413,
+            content={"ok": False, "error": "El archivo supera el límite de 5 MB."}
+        )
+
+    if extension == "xlsx" and not contenido.startswith(b"PK"):
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "El contenido no corresponde a un archivo XLSX válido."}
+        )
+    if extension == "xls" and not contenido.startswith(
+        b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    ):
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "El contenido no corresponde a un archivo XLS válido."}
+        )
+
+    try:
+        inventario_respuesta = await (
+            config.supabase_async
+            .table("inventarios")
+            .select("id, estado, tienda")
+            .eq("id", inventario_id)
+            .maybe_single()
+            .execute()
+        )
+        inventario = inventario_respuesta.data
+
+        if not inventario:
+            return JSONResponse(
+                status_code=404,
+                content={"ok": False, "error": "Inventario no encontrado."}
+            )
+
+        if str(inventario.get("estado") or "").strip().lower() != "borrador":
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "ok": False,
+                    "error": "Solo se pueden importar productos en inventarios en borrador."
+                }
+            )
+
+        perfil = obtener_perfil_inventario(request)
+        if perfil and es_usuario_provisional(perfil):
+            tienda_asignada = obtener_tienda_provisional(perfil)
+            if (
+                not tienda_asignada
+                or str(inventario.get("tienda") or "").strip().casefold()
+                != tienda_asignada.casefold()
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "ok": False,
+                        "error": "No tienes permiso para modificar este inventario."
+                    }
+                )
+
+        filas = _leer_filas_archivo_inventario(nombre, contenido)
+        if len(filas) > 5000:
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "ok": False,
+                    "error": "El archivo supera el máximo permitido de 5.000 filas."
+                }
+            )
+
+        if not filas:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "El archivo no contiene productos."}
+            )
+
+        encabezados = list(filas[0].keys())
+        columnas = {}
+        for encabezado in encabezados:
+            normalizado = _normalizar_encabezado_excel_inventario(encabezado)
+            if normalizado in {"codigo", "cantidad"}:
+                columnas.setdefault(normalizado, encabezado)
+
+        if "codigo" not in columnas or "cantidad" not in columnas:
+            faltantes = [
+                nombre_columna for nombre_columna in ("codigo", "cantidad")
+                if nombre_columna not in columnas
+            ]
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "ok": False,
+                    "error": (
+                        "No se encontraron los encabezados obligatorios: "
+                        + ", ".join(faltantes)
+                        + ". Usa las columnas codigo y cantidad."
+                    )
+                }
+            )
+
+        if sum(
+            1 for encabezado in encabezados
+            if _normalizar_encabezado_excel_inventario(encabezado) == "codigo"
+        ) > 1 or sum(
+            1 for encabezado in encabezados
+            if _normalizar_encabezado_excel_inventario(encabezado) == "cantidad"
+        ) > 1:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "ok": False,
+                    "error": "El archivo contiene encabezados codigo o cantidad duplicados."
+                }
+            )
+
+        cantidades_por_codigo = {}
+        filas_duplicadas = 0
+        filas_validas = 0
+
+        for indice, fila in enumerate(filas, start=2):
+            codigo = _normalizar_codigo_excel_inventario(
+                fila.get(columnas["codigo"])
+            )
+            valor_cantidad = fila.get(columnas["cantidad"])
+
+            if not codigo and (valor_cantidad is None or str(valor_cantidad).strip() == ""):
+                continue
+            if not codigo:
+                raise ValueError(f"La fila {indice} no contiene un código.")
+            if len(codigo) > 80:
+                raise ValueError(f"El código de la fila {indice} es demasiado largo.")
+
+            cantidad = _convertir_cantidad_excel_inventario(
+                valor_cantidad,
+                indice
+            )
+
+            if codigo in cantidades_por_codigo:
+                filas_duplicadas += 1
+                cantidades_por_codigo[codigo] += Decimal(str(cantidad))
+            else:
+                cantidades_por_codigo[codigo] = Decimal(str(cantidad))
+            filas_validas += 1
+
+        if not cantidades_por_codigo:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "No se encontraron filas con códigos y cantidades."}
+            )
+
+        for codigo, cantidad_total in cantidades_por_codigo.items():
+            try:
+                cantidad_total_float = float(cantidad_total)
+            except (OverflowError, ValueError):
+                raise ValueError(
+                    f"La cantidad acumulada del código {codigo} está fuera del rango permitido."
+                )
+            if not math.isfinite(cantidad_total_float):
+                raise ValueError(
+                    f"La cantidad acumulada del código {codigo} está fuera del rango permitido."
+                )
+
+        codigos = list(cantidades_por_codigo.keys())
+        catalogo = {}
+
+        for inicio in range(0, len(codigos), 500):
+            lote = codigos[inicio:inicio + 500]
+            respuesta_catalogo = await (
+                config.supabase_async
+                .table("productos")
+                .select("codigo_st, descripcion")
+                .in_("codigo_st", lote)
+                .execute()
+            )
+            for producto in respuesta_catalogo.data or []:
+                codigo_catalogo = _normalizar_codigo_excel_inventario(
+                    producto.get("codigo_st")
+                )
+                catalogo[codigo_catalogo] = str(
+                    producto.get("descripcion") or ""
+                ).strip()
+
+        productos = [
+            {
+                "codigo": codigo,
+                "cantidad": float(cantidad),
+                "descripcion": catalogo.get(codigo) or "PRODUCTO NO ENCONTRADO",
+                "encontrado": bool(catalogo.get(codigo))
+            }
+            for codigo, cantidad in cantidades_por_codigo.items()
+        ]
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "ok": True,
+                "productos": productos,
+                "filas_leidas": filas_validas,
+                "codigos_unicos": len(productos),
+                "filas_duplicadas_agrupadas": filas_duplicadas,
+                "productos_no_encontrados": sum(
+                    1 for producto in productos if not producto["encontrado"]
+                )
+            }
+        )
+
+    except ValueError as error:
+        return JSONResponse(
+            status_code=422,
+            content={"ok": False, "error": str(error)}
+        )
+    except Exception as error:
+        print(
+            f"ERROR AL IMPORTAR EXCEL EN INVENTARIO {inventario_id}: {error}"
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "error": "No se pudo procesar el archivo. Intenta nuevamente."
             }
         )
