@@ -2914,6 +2914,9 @@ def _leer_filas_archivo_inventario(nombre, contenido):
             if hoja.max_row and hoja.max_row > 5001:
                 libro.close()
                 raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
+            if hoja.max_column and hoja.max_column > 100:
+                libro.close()
+                raise ValueError("El archivo contiene demasiadas columnas.")
             matriz = list(hoja.iter_rows(values_only=True))
             libro.close()
 
@@ -2924,6 +2927,8 @@ def _leer_filas_archivo_inventario(nombre, contenido):
             hoja = libro.sheet_by_index(0)
             if hoja.nrows > 5001:
                 raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
+            if hoja.ncols > 100:
+                raise ValueError("El archivo contiene demasiadas columnas.")
             matriz = [
                 hoja.row_values(indice)
                 for indice in range(hoja.nrows)
