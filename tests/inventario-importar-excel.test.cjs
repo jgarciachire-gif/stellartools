@@ -52,6 +52,18 @@ test('al importar en Und. convierte a empaques completos usando el PRE', () => {
     assert.match(script, /No se pueden convertir las unidades a empaques porque falta un PRE válido/);
 });
 
+test('las cantidades cero no requieren PRE para importar en Und.', () => {
+    assert.match(script, /return cantidad > 0 && \(!Number\.isInteger\(pre\) \|\| pre <= 0\)/);
+    assert.match(script, /cantidad === 0\s*\?\s*0/);
+});
+
+test('el backend exige codigo, pero admite que cantidad no exista', () => {
+    const route = fs.readFileSync('routes/inventario.py', 'utf8');
+    assert.match(route, /if "codigo" not in columnas:/);
+    assert.match(route, /if "cantidad" in columnas else None/);
+    assert.match(route, /if valor is None or str\(valor\)\.strip\(\) == "":\s*return 0\.0/);
+});
+
 test('el catálogo devuelve unidad_manejo como PRE para la conversión', () => {
     const route = fs.readFileSync('routes/inventario.py', 'utf8');
     assert.match(route, /select\("codigo_st, descripcion, unidad_manejo"\)/);
