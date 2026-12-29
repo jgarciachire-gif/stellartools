@@ -6,7 +6,6 @@
     const modal = $('modal-importar-excel-inventario');
     const archivo = $('archivo-excel-inventario');
     const botonImportar = $('btn-procesar-excel-inventario');
-    const botonCerrar = $('btn-cerrar-excel-inventario');
     const botonCancelar = $('btn-cancelar-excel-inventario');
     const estado = $('estado-importar-excel-inventario');
 
@@ -34,7 +33,6 @@
         procesando = bloqueado;
         archivo.disabled = bloqueado;
         botonCancelar.disabled = bloqueado;
-        botonCerrar.disabled = bloqueado;
         botonImportar.disabled = bloqueado || !archivo.files?.length;
         botonImportar.innerHTML = bloqueado
             ? '<i class="fa-solid fa-circle-notch animate-spin" aria-hidden="true"></i><span>Importando...</span>'
@@ -214,7 +212,6 @@
     });
 
     botonImportar.addEventListener('click', importarArchivo);
-    botonCerrar.addEventListener('click', cerrarModal);
     botonCancelar.addEventListener('click', cerrarModal);
     modal.addEventListener('cancel', event => {
         event.preventDefault();
