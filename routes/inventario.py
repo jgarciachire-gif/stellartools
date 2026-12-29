@@ -2933,7 +2933,7 @@ def _leer_filas_archivo_inventario(nombre, contenido):
                 read_only=True,
                 data_only=True
             )
-            hoja = libro.active
+            hoja = libro.worksheets[0]
             if hoja.max_row and hoja.max_row > 5001:
                 libro.close()
                 raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
