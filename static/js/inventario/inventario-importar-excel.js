@@ -10,6 +10,7 @@
     const estado = $('estado-importar-excel-inventario');
     const opcionesUnidad = $('opciones-unidad-excel-inventario');
     const avisoUnidad = $('aviso-unidad-excel-inventario');
+    const avisoEmpaques = $('aviso-empaques-excel-inventario');
 
     if (!modal || !archivo || !botonImportar) return;
 
@@ -46,7 +47,9 @@
     }
 
     function actualizarAvisoUnidad() {
-        avisoUnidad?.classList.toggle('hidden', obtenerUnidadFuente() !== 'unidades');
+        const usaUnidades = obtenerUnidadFuente() === 'unidades';
+        avisoUnidad?.classList.toggle('hidden', !usaUnidades);
+        avisoEmpaques?.classList.toggle('hidden', usaUnidades);
     }
 
     function resetearUnidadFuente() {
@@ -259,11 +262,8 @@
         const seleccionado = archivo.files?.[0];
         botonImportar.disabled = !seleccionado || procesando;
         opcionesUnidad?.classList.toggle('hidden', !seleccionado);
-        if (seleccionado) {
-            mostrarEstado('Archivo seleccionado: ' + seleccionado.name);
-        } else {
-            estado.classList.add('hidden');
-        }
+        // El nombre del archivo ya aparece en el selector nativo; no duplicarlo en el modal.
+        estado.classList.add('hidden');
         actualizarAvisoUnidad();
     });
 
