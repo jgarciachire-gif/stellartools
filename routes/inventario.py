@@ -18,7 +18,7 @@ from config import templates, obtener_usuario_actual
 from uuid import UUID, uuid4
 import re
 import io
-import math
+import zipfile
 import unicodedata
 import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation
@@ -2751,13 +2751,10 @@ def _normalizar_codigo_excel_inventario(valor):
     if not texto:
         return ""
 
-    # Las celdas numéricas de Excel pueden llegar como 12345.0.
-    try:
-        numero = Decimal(texto)
-        if numero.is_finite() and numero == numero.to_integral_value():
-            texto = format(numero.quantize(Decimal("1")), "f")
-    except (InvalidOperation, ValueError):
-        pass
+    # Las celdas numéricas pueden llegar como 12345.0.
+    # No convertir cadenas de dígitos: así se preservan ceros iniciales.
+    if re.fullmatch(r"\d+\.0+", texto):
+        texto = texto.split(".", 1)[0]
 
     texto = texto.strip()
     return texto.zfill(6) if texto.isdigit() else texto
@@ -2808,6 +2805,10 @@ def _extraer_valor_celda_xml_inventario(celda):
 
 
 def _leer_filas_xml_inventario(contenido):
+    # Bloquear declaraciones de entidades para evitar expansión XML maliciosa.
+    if b"<!DOCTYPE" in contenido.upper() or b"<!ENTITY" in contenido.upper():
+        raise ValueError("El XML contiene declaraciones no permitidas.")
+
     try:
         raiz = ET.fromstring(contenido)
     except ET.ParseError as error:
@@ -2886,12 +2887,20 @@ def _leer_filas_archivo_inventario(nombre, contenido):
         if extension == "xlsx":
             from openpyxl import load_workbook
 
+            with zipfile.ZipFile(io.BytesIO(contenido)) as contenedor:
+                archivos_zip = contenedor.infolist()
+                if len(archivos_zip) > 1000 or sum(item.file_size for item in archivos_zip) > 50 * 1024 * 1024:
+                    raise ValueError("El XLSX excede el tamaño interno permitido.")
+
             libro = load_workbook(
                 io.BytesIO(contenido),
                 read_only=True,
                 data_only=True
             )
             hoja = libro.active
+            if hoja.max_row and hoja.max_row > 5001:
+                libro.close()
+                raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
             matriz = list(hoja.iter_rows(values_only=True))
             libro.close()
 
@@ -2900,6 +2909,8 @@ def _leer_filas_archivo_inventario(nombre, contenido):
 
             libro = xlrd.open_workbook(file_contents=contenido)
             hoja = libro.sheet_by_index(0)
+            if hoja.nrows > 5001:
+                raise ValueError("El archivo supera el máximo permitido de 5.000 filas.")
             matriz = [
                 hoja.row_values(indice)
                 for indice in range(hoja.nrows)
