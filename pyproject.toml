@@ -20,7 +20,7 @@ dependencies = [
     "jinja2",
     "python-multipart",
     "pandas",
-    "openpyxl",
+    "openpyxl==3.1.5",
     "xlrd",
     "pdfplumber",
     "supabase",
