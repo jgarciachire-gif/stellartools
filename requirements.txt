@@ -4,7 +4,10 @@ gunicorn
 jinja2
 python-multipart
 pandas
+openpyxl==3.1.5
 pdfplumber
 supabase
 itsdangerous
 python-dotenv
+openpyxl==3.1.5
+xlrd

@@ -1,0 +1,73 @@
+<dialog id="modal-importar-excel-inventario"
+    class="m-auto w-full max-w-md rounded-xl border-0 bg-white p-6 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm"
+    style="width:calc(100% - 2rem);max-height:90vh;"
+    aria-labelledby="titulo-importar-excel-inventario"
+    aria-describedby="descripcion-importar-excel-inventario"
+    onkeydown="event.stopPropagation()"
+    oncancel="event.preventDefault(); cerrarModalImportarExcelInventario()">
+
+    <h3 id="titulo-importar-excel-inventario" class="mb-2 flex items-center gap-2 text-lg font-bold text-slate-800">
+        <i class="fa-solid fa-file-excel text-emerald-600" aria-hidden="true"></i>
+        Importar desde Excel
+    </h3>
+    <p id="descripcion-importar-excel-inventario" class="mb-4 text-xs text-slate-500">
+        El archivo debe incluir las columnas codigo y cantidad. El orden de las columnas no importa.
+    </p>
+
+    <div class="mb-4">
+        <label for="archivo-excel-inventario" class="mb-2 block text-sm font-medium text-slate-700">
+            Elegir archivos
+        </label>
+        <input type="file" id="archivo-excel-inventario"
+            accept=".xml,.xls,.xlsx,application/xml,text/xml,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            class="w-full rounded-lg border p-1 text-sm text-slate-500 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 disabled:cursor-wait disabled:opacity-50">
+        <p class="mt-2 text-[11px] text-slate-400">
+            Formatos admitidos: XML, XLS y XLSX. Tamaño máximo: 5 MB.
+        </p>
+    </div>
+
+    <div id="opciones-unidad-excel-inventario" class="hidden mb-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span class="text-xs font-semibold text-slate-600">Cantidades expresadas en:</span>
+
+            <label class="relative inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                <input type="radio" name="unidad-fuente-excel-inventario" value="empaques" checked
+                    class="peer sr-only">
+                <span class="h-4 w-4 rounded-full border border-slate-400 bg-white transition-colors peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-200"></span>
+                <i class="fa-solid fa-check pointer-events-none absolute left-[3px] top-1/2 -translate-y-1/2 text-[9px] text-white opacity-0 transition-opacity peer-checked:opacity-100"
+                    aria-hidden="true"></i>
+                <span>Emp.</span>
+            </label>
+
+            <label class="relative inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                <input type="radio" name="unidad-fuente-excel-inventario" value="unidades"
+                    class="peer sr-only">
+                <span class="h-4 w-4 rounded-full border border-slate-400 bg-white transition-colors peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-200"></span>
+                <i class="fa-solid fa-check pointer-events-none absolute left-[3px] top-1/2 -translate-y-1/2 text-[9px] text-white opacity-0 transition-opacity peer-checked:opacity-100"
+                    aria-hidden="true"></i>
+                <span>Und.</span>
+            </label>
+        </div>
+        <p id="aviso-empaques-excel-inventario" class="mt-2 text-[11px] leading-4 text-slate-500">
+            Todas las cantidades se consideran empaques.
+        </p>
+        <p id="aviso-unidad-excel-inventario" class="hidden mt-2 text-[11px] leading-4 text-slate-500">
+            Las unidades se transformarán a Empaques según el PRE establecido.
+        </p>
+    </div>
+
+    <p id="estado-importar-excel-inventario" class="hidden mb-4 max-h-40 overflow-y-auto whitespace-pre-line break-words text-xs"
+        role="status" aria-live="polite"></p>
+
+    <div class="mt-4 flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+        <button type="button" id="btn-cancelar-excel-inventario" onclick="cerrarModalImportarExcelInventario()"
+            class="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-600 transition-all hover:bg-slate-200 disabled:cursor-wait disabled:opacity-50">
+            Cancelar
+        </button>
+        <button type="button" id="btn-procesar-excel-inventario" disabled
+            class="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-medium text-white shadow-sm transition-all hover:bg-blue-700 disabled:cursor-wait disabled:opacity-50">
+            <span>Importar</span>
+            <i class="fa-solid fa-file-import" aria-hidden="true"></i>
+        </button>
+    </div>
+</dialog>

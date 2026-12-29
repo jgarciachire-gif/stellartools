@@ -16,7 +16,10 @@
         <div id="menu-acciones-escritorio" class="inventario-panel hidden">
             {% if inventario.estado == 'borrador' %}
             <button type="button" id="btn-importar-productos-escritorio" class="inventario-item">
-                <i class="fa-solid fa-file-import text-slate-500" aria-hidden="true"></i><span>Importar</span>
+                <i class="fa-solid fa-file-import text-slate-500" aria-hidden="true"></i><span>Productos por proveedor</span>
+            </button>
+            <button type="button" id="btn-importar-excel-escritorio" class="inventario-item">
+                <i class="fa-solid fa-file-excel text-emerald-600" aria-hidden="true"></i><span>Importar desde Excel</span>
             </button>
             <button type="button" id="btn-vaciar-lista-escritorio" class="inventario-item">
                 <i class="fa-solid fa-broom text-slate-500" aria-hidden="true"></i><span>Vaciar lista</span>
@@ -181,8 +184,14 @@
                         </span>
 
                         <span>
-                            Importar
+                            Productos por proveedor
                         </span>
+                    </button>
+                    <button type="button" id="btn-importar-excel-movil" class="w-full flex items-center gap-3 px-2 py-2 text-left text-sm font-semibold text-slate-700 active:bg-slate-50 transition">
+                        <span class="w-9 h-9 shrink-0 inline-flex items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                            <i class="fa-solid fa-file-excel"></i>
+                        </span>
+                        <span>Importar desde Excel</span>
                     </button>
 
                     <!-- VACIAR LISTA -->
@@ -882,6 +891,9 @@
     <!-- ========================================================= -->
 
     {% include 'componentes/inventario_importar_productos.html' %}
+    {% if inventario.estado == 'borrador' %}
+    {% include 'componentes/inventario_importar_excel.html' %}
+    {% endif %}
 
     <script src="{{ asset_url('js/componentes/modal.js') }}"></script>
     <script src="{{ asset_url('js/componentes/buscador-productos.js') }}"></script>
@@ -892,5 +904,6 @@
     <script src="{{ asset_url('js/inventario/inventario-documento-header.js') }}"></script>
 
     <script src="{{ asset_url('js/inventario/inventario-documento.js') }}"></script>
+    <script src="{{ asset_url('js/inventario/inventario-importar-excel.js') }}"></script>
 
     {% endblock %}
