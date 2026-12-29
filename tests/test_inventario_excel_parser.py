@@ -112,7 +112,7 @@ class InventarioExcelParserTests(unittest.TestCase):
         leer = self.helpers["_leer_filas_archivo_inventario"]
         filas = leer("inventario.xlsx", archivo.getvalue())
         self.assertEqual(filas[0]["Cantidad"], 9)
-        self.assertEqual(filas[0][" CÓDIGO "], "001247")
+        self.assertEqual(filas[0]["CÓDIGO"], "001247")
 
     def test_xml_con_registros_producto_usa_los_nombres_de_sus_campos(self):
         leer = self.helpers["_leer_filas_xml_inventario"]
