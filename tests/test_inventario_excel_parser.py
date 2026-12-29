@@ -15,6 +15,7 @@ def cargar_helpers():
     nombres = {
         "_normalizar_encabezado_excel_inventario",
         "_normalizar_codigo_excel_inventario",
+        "_validar_encabezados_excel_inventario",
         "_convertir_cantidad_excel_inventario",
         "_extraer_valor_celda_xml_inventario",
         "_leer_filas_xml_inventario",
@@ -46,6 +47,12 @@ class InventarioExcelParserTests(unittest.TestCase):
         self.assertEqual(normalizar(" CÓDIGO "), "codigo")
         self.assertEqual(normalizar("CANTIDAD"), "cantidad")
         self.assertEqual(normalizar(" Cantidad "), "cantidad")
+
+
+    def test_rechaza_encabezados_obligatorios_duplicados(self):
+        validar = self.helpers["_validar_encabezados_excel_inventario"]
+        with self.assertRaises(ValueError):
+            validar(["codigo", "Código", "cantidad"])
 
     def test_preserva_ceros_iniciales_y_completa_codigos_numericos(self):
         normalizar = self.helpers["_normalizar_codigo_excel_inventario"]
@@ -84,6 +91,16 @@ class InventarioExcelParserTests(unittest.TestCase):
         filas = leer(contenido)
         self.assertEqual(filas[0]["cantidad"], "12")
         self.assertEqual(filas[0]["CÓDIGO"], "001245")
+
+
+    def test_xml_con_registros_producto_usa_los_nombres_de_sus_campos(self):
+        leer = self.helpers["_leer_filas_xml_inventario"]
+        contenido = b"""<productos>
+          <producto><cantidad>7</cantidad><codigo>001246</codigo></producto>
+        </productos>"""
+        filas = leer(contenido)
+        self.assertEqual(filas[0]["cantidad"], "7")
+        self.assertEqual(filas[0]["codigo"], "001246")
 
     def test_xml_con_declaraciones_de_entidades_es_rechazado(self):
         leer = self.helpers["_leer_filas_xml_inventario"]
