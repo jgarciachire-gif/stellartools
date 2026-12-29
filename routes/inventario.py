@@ -2819,7 +2819,7 @@ def _leer_filas_xml_inventario(contenido):
 
     for nodo in raiz.iter():
         nombre = nodo.tag.split("}")[-1].lower()
-        if nombre not in {"row", "fila", "registro", "item"}:
+        if nombre not in {"row", "fila", "registro", "item", "producto", "product", "record"}:
             continue
 
         hijos = list(nodo)
