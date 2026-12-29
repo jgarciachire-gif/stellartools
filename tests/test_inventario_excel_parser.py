@@ -2,6 +2,7 @@
 
 import ast
 import io
+import math
 import zipfile
 import re
 import unicodedata
@@ -34,6 +35,7 @@ def cargar_helpers():
         "ET": ET,
         "io": io,
         "zipfile": zipfile,
+        "math": math,
         "Decimal": Decimal,
         "InvalidOperation": InvalidOperation,
     }
