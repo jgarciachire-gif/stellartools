@@ -37,3 +37,28 @@ test('el controlador bloquea el selector durante el procesamiento y reutiliza el
     assert.match(script, /window\.agregarFilaInventario/);
     assert.match(script, /obtenerUbicacionInventarioActiva/);
 });
+
+
+test('el selector de unidades aparece al elegir archivo y Emp. es la opción predeterminada', () => {
+    assert.match(template, /id="opciones-unidad-excel-inventario" class="hidden/);
+    assert.match(template, /name="unidad-fuente-excel-inventario" value="empaques" checked/);
+    assert.match(template, /name="unidad-fuente-excel-inventario" value="unidades"/);
+    assert.match(template, /Las unidades se transformarán a Empaques según el PRE establecido/);
+    assert.match(script, /opcionesUnidad\?\.classList\.toggle\('hidden', !seleccionado\)/);
+});
+
+test('al importar en Und. convierte a empaques completos usando el PRE', () => {
+    assert.match(script, /Math\.floor\(Number\(producto\.cantidad\) \/ Number\(producto\.pre\)\)/);
+    assert.match(script, /No se pueden convertir las unidades a empaques porque falta un PRE válido/);
+});
+
+test('el catálogo devuelve unidad_manejo como PRE para la conversión', () => {
+    const route = fs.readFileSync('routes/inventario.py', 'utf8');
+    assert.match(route, /select\("codigo_st, descripcion, unidad_manejo"\)/);
+    assert.match(route, /"pre": producto\.get\("unidad_manejo"\)/);
+});
+
+test('al completar la importación cierra el modal y notifica la cantidad agregada', () => {
+    assert.match(script, /cerrarModal\(\);\s*\n\s*if \(typeof window\.mostrarNotificacionInventario/);
+    assert.match(script, /Importación completada: ' \+ resumen\.agregados/);
+});
