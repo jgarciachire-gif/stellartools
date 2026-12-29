@@ -8,5 +8,5 @@ pdfplumber
 supabase
 itsdangerous
 python-dotenv
-openpyxl
+openpyxl==3.1.5
 xlrd
