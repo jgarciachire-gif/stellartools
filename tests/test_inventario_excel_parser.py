@@ -105,6 +105,28 @@ class InventarioExcelParserTests(unittest.TestCase):
         self.assertEqual(filas[0]["cantidad"], "12")
         self.assertEqual(filas[0]["CÓDIGO"], "001245")
 
+    def test_xml_spreadsheetml_localiza_encabezados_debajo_de_titulo(self):
+        leer = self.helpers["_leer_filas_xml_inventario"]
+        contenido = """<?xml version="1.0"?>
+        <Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+          <Worksheet><Table>
+            <Row><Cell><Data>Reporte de inventario</Data></Cell></Row>
+            <Row><Cell><Data>Generado por sistema</Data></Cell></Row>
+            <Row>
+              <Cell><Data>CÓDIGO</Data></Cell>
+              <Cell><Data>Cantidad</Data></Cell>
+            </Row>
+            <Row>
+              <Cell><Data>001250</Data></Cell>
+              <Cell><Data>4</Data></Cell>
+            </Row>
+          </Table></Worksheet>
+        </Workbook>""".encode("utf-8")
+        filas = leer(contenido)
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]["CÓDIGO"], "001250")
+        self.assertEqual(filas[0]["Cantidad"], "4")
+
 
 
     def test_xlsx_detecta_encabezados_con_columnas_invertidas(self):
